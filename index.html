@@ -343,18 +343,26 @@ $('#wrappedTeam').addEventListener('change',async()=>{
  statusMessage('#wrappedStatus','Sæki persónulegt uppgjör…');
  try{
   const row=currentRows.find(r=>Number(r.entry)===id),history=await eventHistory(id);
-  const seasons=(history.current||[]).filter(x=>wrappedRounds.includes(x.event)&&Number.isFinite(x.points));
+  const historyRows=Array.isArray(history?.current)?history.current:[];
+  const seasons=historyRows.filter(x=>x&&wrappedRounds.includes(x.event)&&Number.isFinite(x.points));
   const minGames=seasons.length;if(!minGames)throw Error('No event history');
   const top=[...seasons].sort((a,b)=>b.points-a.points)[0],low=[...seasons].sort((a,b)=>a.points-b.points)[0];
   const avg=seasons.reduce((n,x)=>n+x.points,0)/minGames;
   const bench=seasons.reduce((n,x)=>n+Number(x.points_on_bench||0),0);
   const transfers=seasons.reduce((n,x)=>n+Number(x.event_transfers||0),0);
-  const hits=seasons.reduce((n,x)=>n+Math.abs(Math.min(0,Number(x.event_transfers_cost||0))),0);
+  const hitCosts=wrappedRounds.map(gw=>{
+   const raw=historyRows.find(x=>x?.event===gw)?.event_transfers_cost;
+   const cost=typeof raw==='number'||(typeof raw==='string'&&/^\d+$/.test(raw.trim()))?Number(raw):NaN;
+   return Number.isSafeInteger(cost)&&cost>=0?cost:null;
+  });
+  const missingHits=hitCosts.filter(cost=>cost===null).length;
+  const hitTotal=hitCosts.reduce((n,cost)=>n+(cost??0),0);
+  const hits=missingHits?(hitTotal>0?hitTotal+'+':'Óþekkt'):hitTotal;
   const title=avg>=70?'FOKKING VÉLIN':avg>=55?'STÖÐUGI DÓMARINN':avg>=40?'RÓLLERKÓSTERINN':'SKAÐABÓTAKRÖFAN';
   board.innerHTML='<div class="wrapped-title"><span>FANTASY WRAPPED · '+esc(row.player_name)+'</span><h3>'+title+'</h3><p>'+esc(row.entry_name)+' · '+minGames+' staðfestar umferðir. Engin tónlistargjöld, bara dómur.</p></div><div class="wrapped-stats">'+[
    ['Meðalstig',avg.toFixed(1).replace('.',',')],['Besta umferð',top.points+' · GW '+top.event],['Versta umferð',low.points+' · GW '+low.event],['Stig á bekk',bench],['Skipti',transfers],['Stigahögg',hits]
   ].map(([k,v])=>'<div class="stat-tile"><small>'+esc(k)+'</small><strong>'+esc(v)+'</strong></div>').join('')+'</div><p class="wrapped-verdict">'+(avg>=70?'Þetta er Champions League-stefið í mannslíki. Hinir eru enn í upphitun.':avg>=55?'Ekki alltaf flugeldar, en nógu stöðugt til að hinir séu farnir að kíkja á liðið þitt.':avg>=40?'Þetta er eins og Netflix-sería þar sem enginn veit hvort næsti þáttur verði snilld eða algjört helvítis klúður.':'Mætti með drauma og fór heim með reikninginn. Roy Keane hefði slökkt á sjónvarpinu.')+'</p>';
-  statusMessage('#wrappedStatus','Persónuleg samantekt úr FPL. Bekkjarstig eru ekki sjálfkrafa töpuð stig. Stigahögg birt samkvæmt skráðri sögu.');
+  statusMessage('#wrappedStatus','Persónuleg samantekt úr FPL. Bekkjarstig eru ekki sjálfkrafa töpuð stig. Stigahögg birt samkvæmt skráðri sögu.'+(missingHits?' Vantar stigahöggsgögn fyrir '+missingHits+' af '+wrappedRounds.length+' staðfestum umferðum; heildin er óþekkt.'+(hitTotal>0?' + merkir að minnsta kosti.':''):''));
  }catch(e){statusMessage('#wrappedStatus','Vantar heildstæð söguleg gögn fyrir þennan stjóra.');board.innerHTML=''}
 });
 
